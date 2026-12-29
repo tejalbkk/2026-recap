@@ -161,7 +161,8 @@ function back(c,p=1){
 
 /* ---------- printing ---------- */
 let ac,mutd=false;
-const noise=(t,v,f)=>{if(!ac||mutd)return;try{const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*t,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(.55+.45*Math.sign(Math.sin(i/ac.sampleRate*6.283*46)));n.buffer=b;const l=ac.createBiquadFilter(),g=ac.createGain();l.type='bandpass';l.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.linearRampToValueAtTime(0,ac.currentTime+t);n.connect(l).connect(g).connect(ac.destination);n.start()}catch{}};
+const small=matchMedia('(pointer:coarse)').matches;
+const noise=(t,v,f)=>{if(!ac||mutd)return;if(small){v=Math.min(.6,v*2.4);f=Math.max(520,f)}try{const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*t,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(.55+.45*Math.sign(Math.sin(i/ac.sampleRate*6.283*46)));n.buffer=b;const l=ac.createBiquadFilter(),g=ac.createGain();l.type='bandpass';l.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.linearRampToValueAtTime(0,ac.currentTime+t);n.connect(l).connect(g).connect(ac.destination);n.start()}catch{}};
 $('mute').onclick=()=>{mutd=!mutd;$('mute').textContent=mutd?'Sound off':'Sound on'};
 const LOAD=['Developing','Reminiscing','Romanticising your year','Warming up the rollers','Counting aura','Finding your good side','Adding a little sparkle','Ignoring the bad hair days','Main-charactering','Checking your water intake','Almost believing it is over','Smoothing the edges'];
 const ME={'Went to a concert':'Replaying that concert','Took a big trip':'Unpacking from that trip','Danced at a wedding':'Reviewing the dance footage','Met someone special':'Noticing you smiling','Quit something':'Framing the resignation','Said no':'Practising that no','Got a new job':'Printing the new lanyard','Moved out':'Looking for your spare keys','Told them how I felt':'Still proud of that text','Sat a big exam':'Marking your exam generously','What is water':'Pouring you a glass','Every single day':'Admiring the hydration','Heartbreak':'Putting your heart back','A toxic boss':'Muting your old boss','A group project':'Crediting you for the project','Texted the ex':'Hiding your phone','Slept at 4am':'Finding your sleep schedule','Unused gym plan':'Cancelling that gym plan','Impulse shopping':'Hiding the receipts'};
@@ -175,7 +176,7 @@ function look(){bw=pics.some(Boolean);$('tone').textContent=bw?'Show in colour':
 let run=0;
 async function print(){
  const id=++run;bill=tally();look();show('booth');
- try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}
+ wake();
  const kit=$('kit'),st=$('strip'),h=kit.clientHeight,w=Math.min(kit.clientWidth*.52,(h*.715)/3);kit.style.setProperty('--w',w+'px');
  $('grab').style.display='none';$('dymo').style.visibility='';st.style.transition='none';st.style.transform='translateY(-101%)';
  const ready=Promise.all([cats(),document.fonts.load('900 40px "Bodoni Moda"').catch(()=>0)]);
@@ -194,10 +195,10 @@ async function print(){
 $('grab').onclick=()=>{noise(.18,.25,2400);reveal()};
 
 /* ---------- the bells: run a finger over them ---------- */
-const wake=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')return ac.resume()}catch{}return Promise.resolve()};
+const wake=()=>{try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')return ac.resume()}catch{}return Promise.resolve()};
 const bells=[...document.querySelectorAll('.bell')].map((e,i)=>({e,im:e.firstElementChild,th:0,v:0,k:[62,80,70][i],f:[1319,1976,1661][i],on:false}));
 function tone(f,v,parts){
- if(!ac||mutd||ac.state!=='running')return false;const t=ac.currentTime,o=ac.createGain();o.gain.value=v;o.connect(ac.destination);
+ if(!ac||mutd||ac.state!=='running')return false;const t=ac.currentTime,o=ac.createGain();o.gain.value=small?Math.min(.4,v*1.9):v;o.connect(ac.destination);
  parts.forEach(([m,g,d])=>{const n=ac.createOscillator(),e=ac.createGain();n.frequency.value=f*m;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.004);e.gain.exponentialRampToValueAtTime(.0008,t+d);n.connect(e).connect(o);n.start(t);n.stop(t+d)});return true;
 }
 const ding=f=>tone(f,.13,[[1,1,1.5],[2.01,.45,.9],[2.76,.4,.6],[5.4,.22,.25]]);
@@ -213,8 +214,18 @@ function feel(x,y,dx){for(const b of bells){const r=b.im.getBoundingClientRect()
  w.addEventListener('pointerdown',e=>{px=e.clientX;wake();const r=w.getBoundingClientRect();feel(e.clientX,e.clientY,r.left+r.width/2-e.clientX)});
  w.addEventListener('pointermove',e=>{const dx=e.clientX-px;px=e.clientX;feel(e.clientX,e.clientY,dx)});
  /* phones allow sound only once the first touch lifts, so a bell touched before that rings then */
- w.addEventListener('pointerup',async e=>{const q=owed;owed=[];await wake();q.slice(-3).forEach((f,i)=>setTimeout(ding,i*130,f));if(e.pointerType!=='mouse')bells.forEach(b=>b.on=false)});
+ w.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')bells.forEach(b=>b.on=false)});
  for(const n of['pointerleave','pointercancel'])w.addEventListener(n,()=>bells.forEach(b=>b.on=false))}
+
+const unlock=async()=>{
+ /* iPhones can leave sound "on" but stuck after a lock or app switch: if its clock has stopped, start afresh */
+ if(ac&&ac.state==='running'){const t=ac.currentTime,n=performance.now();if(clock&&clock[0]===ac&&n-clock[2]>400&&t===clock[1])dropSound();else clock=[ac,t,n]}
+ const q=owed;owed=[];try{await wake()}catch{}
+ if(ac&&ac.state==='running')q.slice(-3).forEach((f,i)=>setTimeout(ding,i*130,f));else owed=q.concat(owed).slice(-3)};
+let clock=null;function dropSound(){const old=ac;ac=null;clock=null;try{old&&old.close().catch(()=>{})}catch{}}
+/* leaving the page ends its sound; the next touch starts a new one */
+document.addEventListener('visibilitychange',()=>{if(document.hidden)dropSound()});addEventListener('pagehide',dropSound);
+for(const n of['pointerup','touchend','click'])document.addEventListener(n,unlock,true);
 
 /* ---------- the slider: the finger moves it, the scene follows ---------- */
 const sl=$('start'),knob=$('knob'),pops=[...document.querySelectorAll('#day b')];let at=0,held=false,done=false,note=0,anim=0;
@@ -236,7 +247,7 @@ function glide(to,then){const id=++anim,from=at,t0=performance.now(),D=calm?1:18
 function resetSlide(){anim++;held=done=false;note=0;draw(0)}
 function arrive(){
  if(done)return;done=true;held=false;
- glide(1,async()=>{const id=anim;ding(1319);setTimeout(()=>ding(1976),130);try{navigator.vibrate&&navigator.vibrate(25)}catch{}sparkle();await wait(calm?350:850);if(id===anim&&$('home').classList.contains('on')){S=fresh();S.step=0;ask()}});
+ glide(1,async()=>{const id=anim;if(!ding(1319))owed=[1319,1976];else setTimeout(()=>ding(1976),130);try{navigator.vibrate&&navigator.vibrate(25)}catch{}sparkle();await wait(calm?350:850);if(id===anim&&$('home').classList.contains('on')){S=fresh();S.step=0;ask()}});
 }
 function sparkle(){
  if(calm)return;const r=knob.getBoundingClientRect(),X=r.left+r.width/2,Y=r.top+r.height/2;
