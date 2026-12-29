@@ -195,7 +195,17 @@ async function print(){
 $('grab').onclick=()=>{noise(.18,.25,2400);reveal()};
 
 /* ---------- the bells: run a finger over them ---------- */
-const wake=()=>{try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')return ac.resume()}catch{}return Promise.resolve()};
+/* Phones allow sound only from inside a real tap, which counts when the finger lifts. Starting it any earlier
+   leaves an iPhone with a sound engine that never switches on, so wait for that moment and start it there. */
+let tapping=false;
+const wake=()=>{
+ if(ac&&ac.state==='running')return Promise.resolve();
+ const ua=navigator.userActivation;if(small&&!tapping&&!(ua&&ua.isActive))return Promise.resolve();
+ try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
+ try{if(ac&&small){const old=ac;ac=null;old.close().catch(()=>{})}
+  ac=ac||new(window.AudioContext||window.webkitAudioContext)();
+  const n=ac.createBufferSource();n.buffer=ac.createBuffer(1,1,22050);n.connect(ac.destination);n.start(0);return ac.resume()}catch{}
+ return Promise.resolve()};
 const bells=[...document.querySelectorAll('.bell')].map((e,i)=>({e,im:e.firstElementChild,th:0,v:0,k:[62,80,70][i],f:[1319,1976,1661][i],on:false}));
 function tone(f,v,parts){
  if(!ac||mutd||ac.state!=='running')return false;const t=ac.currentTime,o=ac.createGain();o.gain.value=small?Math.min(.4,v*1.9):v;o.connect(ac.destination);
@@ -217,7 +227,9 @@ function feel(x,y,dx){for(const b of bells){const r=b.im.getBoundingClientRect()
  w.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')bells.forEach(b=>b.on=false)});
  for(const n of['pointerleave','pointercancel'])w.addEventListener(n,()=>bells.forEach(b=>b.on=false))}
 
-const unlock=async()=>{
+const unlock=async e=>{
+ if(e.type==='pointerup'&&e.pointerType!=='mouse')return;
+ tapping=true;setTimeout(()=>tapping=false);
  /* iPhones can leave sound "on" but stuck after a lock or app switch: if its clock has stopped, start afresh */
  if(ac&&ac.state==='running'){const t=ac.currentTime,n=performance.now();if(clock&&clock[0]===ac&&n-clock[2]>400&&t===clock[1])dropSound();else clock=[ac,t,n]}
  const q=owed;owed=[];try{await wake()}catch{}
